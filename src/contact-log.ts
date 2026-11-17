@@ -31,6 +31,16 @@ export function findLogEntry(content: string, from: number, to: number, date: st
 	return null;
 }
 
+/** A note as one line: its lines trimmed, blanks dropped, joined with spaces. */
+const oneLineNote = (note: string): string =>
+	note.split(/\r?\n/).map((part) => part.trim()).filter(Boolean).join(" ");
+
+/** A bullet's line without its note: everything up to the " — " before the text. */
+function headOf(line: string): string {
+	const text = LOG_LINE.exec(line)?.[3]?.trim() ?? "";
+	return text ? line.slice(0, line.lastIndexOf(text)).replace(/ — $/, "") : line.trimEnd();
+}
+
 /**
  * A bullet's line with `note` in it. When the line has `previous` (the day's earlier
  * note) the note takes its place, so an edited note replaces the old text and a
@@ -39,9 +49,9 @@ export function findLogEntry(content: string, from: number, to: number, date: st
  * joins into one line.
  */
 export function mergeLogNote(line: string, note: string, previous = ""): string {
-	const added = note.split(/\r?\n/).map((part) => part.trim()).filter(Boolean).join(" ");
+	const added = oneLineNote(note);
 	const text = LOG_LINE.exec(line)?.[3]?.trim() ?? "";
-	const head = text ? line.slice(0, line.lastIndexOf(text)).replace(/ — $/, "") : line.trimEnd();
+	const head = headOf(line);
 	const withText = (next: string): string => (next ? `${head} — ${next}` : head);
 	const old = previous.trim();
 	if (text && old && text.includes(old)) {
@@ -54,6 +64,17 @@ export function mergeLogNote(line: string, note: string, previous = ""): string 
 	}
 	if (!added || text.toLowerCase().includes(added.toLowerCase())) return line;
 	return withText(text ? `${text}; ${added}` : added);
+}
+
+/**
+ * A bullet's line with its note replaced by `note` (not joined): the day's text is the
+ * whole note, so closing a week again keeps the log in step instead of piling edits up.
+ * An empty `note` leaves the dated bullet alone.
+ */
+export function setLogNote(line: string, note: string): string {
+	const added = oneLineNote(note);
+	const head = headOf(line);
+	return added ? `${head} — ${added}` : head;
 }
 
 /** A bullet's date as a bare date or a link whose target is the date itself. */

@@ -28,7 +28,7 @@ import { coerceISODate, formatCadence, formatDuration, isISODate, todayISO } fro
 import type { LoopRef, PersonRecord } from "./types";
 import { appendFollowUp, appendUnder, hasHeading, setTask } from "./loops";
 import { findHeading, sectionEnd, shallowestHeadingLevel } from "./markdown";
-import { findLogEntry, mergeLogNote, relinkLogLine } from "./contact-log";
+import { findLogEntry, mergeLogNote, relinkLogLine, setLogNote } from "./contact-log";
 import { dayMentions, type JournalLogStyle } from "./journal-write";
 import { journalApi } from "./shared/journal-client.js";
 import {
@@ -1221,6 +1221,9 @@ export default class PrmPlugin extends Plugin {
 	 * Without `merge` the contact also reaches the day's journal note, through the Journal
 	 * plugin's API v2 (see journal-write.ts): `journalStyle` picks this log's shape, and the
 	 * setting's is the default for the one-click paths that have no dialog to ask in.
+	 *
+	 * `replaceNote` (with `merge`) sets the day's note instead of joining it, for callers that
+	 * re-read the day and want the log to mirror it. `silent` keeps the write off the toasts.
 	 */
 	async logContact(
 		file: TFile,
@@ -1230,7 +1233,15 @@ export default class PrmPlugin extends Plugin {
 			merge = false,
 			previous,
 			journalStyle,
-		}: { merge?: boolean; previous?: string; journalStyle?: JournalLogStyle } = {},
+			replaceNote = false,
+			silent = false,
+		}: {
+			merge?: boolean;
+			previous?: string;
+			journalStyle?: JournalLogStyle;
+			replaceNote?: boolean;
+			silent?: boolean;
+		} = {},
 	): Promise<void> {
 		if (!isISODate(date)) {
 			new Notice(`"${date}" isn't a valid date (expected YYYY-MM-DD).`);
@@ -1265,7 +1276,7 @@ export default class PrmPlugin extends Plugin {
 						// An explicit "I've handled this" makes any snooze meaningless.
 						delete fm[FRONTMATTER_KEYS.snoozeUntil];
 					});
-					if (this.settings.logToBody) await this.appendBodyLog(file, date, note, merge ? { previous } : null);
+					if (this.settings.logToBody) await this.appendBodyLog(file, date, note, merge ? { previous, replace: replaceNote } : null);
 					if (also.length > 0) {
 						wroteJournal = await this.writeJournalEntry(day!, date, file.basename, style, note);
 					}
@@ -1273,7 +1284,7 @@ export default class PrmPlugin extends Plugin {
 				also,
 			);
 			const inJournal = wroteJournal ? " Also in the day's journal." : "";
-			this.afterWrite(`Logged contact with ${file.basename}.${inJournal}`, entry);
+			this.afterWrite(`Logged contact with ${file.basename}.${inJournal}`, entry, { silent });
 		} catch (err) {
 			this.reportWriteError(file, err);
 		}
@@ -1554,7 +1565,7 @@ export default class PrmPlugin extends Plugin {
 		file: TFile,
 		date: string,
 		note?: string,
-		sameDay: { previous?: string } | null = null,
+		sameDay: { previous?: string; replace?: boolean } | null = null,
 	): Promise<void> {
 		const heading = this.settings.bodyLogHeading;
 		const entry = this.logEntry(date, note);
@@ -1567,7 +1578,9 @@ export default class PrmPlugin extends Plugin {
 			const match = findHeading(data, heading);
 			const day = match && sameDay ? findLogEntry(data, match.afterLine, sectionEnd(data, match), date) : null;
 			if (day) {
-				const merged = mergeLogNote(day.line, note ?? "", sameDay?.previous);
+				const merged = sameDay?.replace
+					? setLogNote(day.line, note ?? "")
+					: mergeLogNote(day.line, note ?? "", sameDay?.previous);
 				return `${data.slice(0, day.start)}${merged}${data.slice(day.end)}`;
 			}
 			if (match) {

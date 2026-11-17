@@ -55,6 +55,10 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
   check("$ in a note is written as typed", () =>
     assert.ok(text().includes("- 2026-08-17 — paid $& for it\n"), text()));
 
+  await plugin.logContact(file, "2026-08-17", "A whole new note", { merge: true, replaceNote: true });
+  check("replaceNote sets the day's note instead of joining it", () =>
+    assert.ok(text().includes("- 2026-08-17 — A whole new note\n"), text()));
+
   check("an older day doesn't move the last contact back", () =>
     assert.match(text().split("---")[1], /prm-last-contacted: ['"]?2026-08-17/));
 
@@ -69,6 +73,10 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
   await plugin.logContact(file, "2026-08-01");
   check("without merge an older day still sets the last contact (a wrong date can be corrected)", () =>
     assert.match(text().split("---")[1], /prm-last-contacted: ['"]?2026-08-01/));
+
+  notices.length = 0;
+  await plugin.logContact(file, "2026-08-18", "quiet", { merge: true, silent: true });
+  check("silent logs the day without a toast", () => assert.deepStrictEqual(notices, []));
 
   console.log("\nLogging a day that lives in a week note links back to that day");
   {
