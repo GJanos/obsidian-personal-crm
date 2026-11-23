@@ -73,8 +73,8 @@ export function mergeLogNote(line: string, note: string, previous = ""): string 
  */
 export function setLogNote(line: string, note: string): string {
 	const added = oneLineNote(note);
-	const head = headOf(line);
-	return added ? `${head} — ${added}` : head;
+	if (!added) return line;
+	return `${headOf(line)} — ${added}`;
 }
 
 /** A bullet's date as a bare date or a link whose target is the date itself. */

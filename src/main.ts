@@ -1291,6 +1291,22 @@ export default class PrmPlugin extends Plugin {
 	}
 
 	/**
+	 * Whether the person note at `path` already has a contact-log bullet for `date`.
+	 * Journal asks before logging a day's mention again: a plain-name mention writes a
+	 * bullet but no link, so the index's `contactDates` never learns that day.
+	 */
+	async hasLogEntry(path: string, date: string): Promise<boolean> {
+		if (!this.settings.logToBody) return false;
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) return false;
+		const data = await this.app.vault.cachedRead(file);
+		const match = findHeading(data, this.settings.bodyLogHeading);
+		return Boolean(
+			match && findLogEntry(data, match.afterLine, sectionEnd(data, match), date),
+		);
+	}
+
+	/**
 	 * The day's journal note and the pattern that finds the day inside it, when one
 	 * holds that date. Only a multi-day note — a week note — has a day section a line
 	 * can go into; a note titled by the date is somebody else's prose.

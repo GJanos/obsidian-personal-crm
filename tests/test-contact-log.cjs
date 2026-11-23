@@ -26,6 +26,11 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
   const text = () => v.store.get(file.path);
   const bullets = (date) => text().split("\n").filter((l) => l.startsWith(`- ${date}`));
 
+  const loggedDay = await plugin.hasLogEntry("People/Sam.md", "2026-08-10");
+  check("hasLogEntry finds the day's bullet in the log", () => assert.strictEqual(loggedDay, true));
+  const elsewhereDay = await plugin.hasLogEntry("People/Sam.md", "2026-08-17");
+  check("hasLogEntry ignores a same-dated line under another heading", () => assert.strictEqual(elsewhereDay, false));
+
   await plugin.logContact(file, "2026-08-17", "Talked over the phone", { merge: true });
   await plugin.logContact(file, "2026-08-17", "Talked over the phone", { merge: true });
   check("logging the same day twice keeps one bullet", () =>
@@ -58,6 +63,10 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
   await plugin.logContact(file, "2026-08-17", "A whole new note", { merge: true, replaceNote: true });
   check("replaceNote sets the day's note instead of joining it", () =>
     assert.ok(text().includes("- 2026-08-17 — A whole new note\n"), text()));
+
+  await plugin.logContact(file, "2026-08-10", undefined, { merge: true, replaceNote: true });
+  check("replaceNote with an empty note leaves the day's note alone", () =>
+    assert.ok(text().includes("- 2026-08-10 — coffee\n"), text()));
 
   check("an older day doesn't move the last contact back", () =>
     assert.match(text().split("---")[1], /prm-last-contacted: ['"]?2026-08-17/));
