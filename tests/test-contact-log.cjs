@@ -121,6 +121,44 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
     check(`${mode}: a newer day's merge clears the snooze`, () => assert.doesNotMatch(fm(), /prm-snooze-until/));
   }
 
+  console.log("\nReplacing or merging a day's note takes its continuation lines along");
+  {
+    const w = makeVault();
+    w.addFile("People/Sam.md", "---\ntags:\n  - people\nprm-tier: close\n---\n## Contact log\n" +
+      "- 2026-12-01 — Phone. Told him.\n  He laughed.\n- 2026-11-30 — older\n" +
+      "- 2026-11-29 — Call\n  about the move\n  - [ ] send him the link\n");
+    const p = new PluginClass(w.app, { id: "personal-crm" });
+    p.__data = { configured: true, notifyOnStartup: false, showStatusBar: false, logToBody: true,
+      linkDailyNoteInLog: false, personFolders: ["People"], journalSources: [] };
+    await p.onload();
+    p.engine.rebuild();
+    const sam = w.app.vault.getAbstractFileByPath("People/Sam.md");
+    const body = () => w.store.get("People/Sam.md").split("---")[2];
+    await p.logContact(sam, "2026-12-01", "Lunch with Sam", { merge: true, replaceNote: true, silent: true });
+    check("replaceNote replaces a multi-line note whole", () =>
+      assert.ok(body().includes("- 2026-12-01 — Lunch with Sam\n- 2026-11-30 — older\n"), body()));
+    await p.logContact(sam, "2026-11-29", "Visit", { merge: true, previous: "Call\nabout the move", silent: true });
+    check("an edited multi-line note replaces all its lines, keeping a nested task", () =>
+      assert.ok(body().includes("- 2026-11-29 — Visit\n  - [ ] send him the link\n"), body()));
+    await p.logContact(sam, "2026-11-29", "visit", { merge: true, silent: true });
+    check("a note the bullet already says changes nothing", () =>
+      assert.ok(body().includes("- 2026-11-29 — Visit\n  - [ ] send him the link\n"), body()));
+  }
+  {
+    const w = makeVault();
+    w.addFile("People/Sam.md", "---\ntags:\n  - people\nprm-tier: close\n---\n## Contact log\n- 2026-12-01 — Phone. Told him.\r\n  He laughed.\r\n- 2026-11-30 — older\r\n");
+    const p = new PluginClass(w.app, { id: "personal-crm" });
+    p.__data = { configured: true, notifyOnStartup: false, showStatusBar: false, logToBody: true,
+      linkDailyNoteInLog: false, personFolders: ["People"], journalSources: [] };
+    await p.onload();
+    p.engine.rebuild();
+    const sam = w.app.vault.getAbstractFileByPath("People/Sam.md");
+    await p.logContact(sam, "2026-12-01", "and a walk", { merge: true, silent: true });
+    check("a joined note goes after the whole note, CRLF kept", () =>
+      assert.ok(w.store.get("People/Sam.md").includes("- 2026-12-01 — Phone. Told him. He laughed.; and a walk\r\n- 2026-11-30 — older\r\n"),
+        JSON.stringify(w.store.get("People/Sam.md"))));
+  }
+
   console.log("\nLogging a day that lives in a week note links back to that day");
   {
     const w = makeVault();

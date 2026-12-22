@@ -1606,10 +1606,11 @@ export default class PrmPlugin extends Plugin {
 			const match = findHeading(data, heading);
 			const day = match && sameDay ? findLogEntry(data, match.afterLine, sectionEnd(data, match), date) : null;
 			if (day) {
+				const bullet = data.slice(day.start, day.noteEnd);
 				const merged = sameDay?.replace
-					? setLogNote(day.line, note ?? "")
-					: mergeLogNote(day.line, note ?? "", sameDay?.previous);
-				return `${data.slice(0, day.start)}${merged}${data.slice(day.end)}`;
+					? setLogNote(bullet, note ?? "")
+					: mergeLogNote(bullet, note ?? "", sameDay?.previous);
+				return `${data.slice(0, day.start)}${merged}${data.slice(day.noteEnd)}`;
 			}
 			if (match) {
 				return `${data.slice(0, match.afterLine)}${entry}\n${data.slice(match.afterLine)}`;

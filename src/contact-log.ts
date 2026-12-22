@@ -31,23 +31,51 @@ export function noteWithMethod(note: string, method: string): string {
 /** A log bullet: "- 2026-10-17", "- [[2026-10-17]]" or "- [[Note|2026-10-17]]", then " — the note". */
 const LOG_LINE = /^[-*] (?:\[\[(?:[^\]|]*\|)?(\d{4}-\d{2}-\d{2})\]\]|(\d{4}-\d{2}-\d{2}))(?: — (.*))?\s*$/;
 
-/** Where `date`'s bullet is between `from` and `to` (offsets of the log section): its first line. */
+/** Where `date`'s bullet is between `from` and `to` (offsets of the log section). */
 export interface LogEntry {
 	start: number;
-	/** Offset of the line's end, before any `\r`. */
+	/** Offset of the first line's end, before any `\r`. */
 	end: number;
+	/** The first line. */
 	line: string;
+	/**
+	 * Offset of the bullet's note's end, before any `\r`: after its indented continuation
+	 * lines (how a multi-line note is written), or `end` when it has none. A nested list
+	 * item (a follow-up task under the bullet) is not the note, and ends it.
+	 */
+	noteEnd: number;
+}
+
+/** A line of a note written under a bullet: indented text that isn't a nested list item. */
+const CONTINUATION = /^[ \t]+\S/;
+const NESTED_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)/;
+
+/** The line starting at `start`: its end (before any `\r`) and where the next one starts. */
+function lineAt(content: string, start: number, to: number): { end: number; next: number } {
+	const newline = content.indexOf("\n", start);
+	if (newline === -1 || newline >= to) return { end: to, next: to };
+	return { end: content[newline - 1] === "\r" ? newline - 1 : newline, next: newline + 1 };
 }
 
 export function findLogEntry(content: string, from: number, to: number, date: string): LogEntry | null {
 	let start = from;
 	while (start < to) {
-		const newline = content.indexOf("\n", start);
-		const next = newline === -1 || newline >= to ? to : newline + 1;
-		const end = newline === -1 || newline >= to ? to : content[newline - 1] === "\r" ? newline - 1 : newline;
+		const { end, next } = lineAt(content, start, to);
 		const line = content.slice(start, end);
 		const match = LOG_LINE.exec(line);
-		if (match && (match[1] ?? match[2]) === date) return { start, end, line };
+		if (match && (match[1] ?? match[2]) === date) {
+			// A whitespace-only line is a kept paragraph break (see logEntry in main.ts): part
+			// of the note only when more of it follows.
+			let noteEnd = end;
+			for (let at = next; at < to; ) {
+				const following = lineAt(content, at, to);
+				const text = content.slice(at, following.end);
+				if (CONTINUATION.test(text) && !NESTED_ITEM.test(text)) noteEnd = following.end;
+				else if (!/^[ \t]+$/.test(text)) break;
+				at = following.next;
+			}
+			return { start, end, line, noteEnd };
+		}
 		start = next;
 	}
 	return null;
@@ -57,25 +85,32 @@ export function findLogEntry(content: string, from: number, to: number, date: st
 const oneLineNote = (note: string): string =>
 	note.split(/\r?\n/).map((part) => part.trim()).filter(Boolean).join(" ");
 
-/** A bullet's line without its note: everything up to the " — " before the text. */
+/** A bullet's first line without its note: everything up to the " — " before the text. */
 function headOf(line: string): string {
 	const text = LOG_LINE.exec(line)?.[3]?.trim() ?? "";
 	return text ? line.slice(0, line.lastIndexOf(text)).replace(/ — $/, "") : line.trimEnd();
 }
 
+/** A bullet, maybe with continuation lines: its first line's head, and its whole note as one line. */
+function splitBullet(bullet: string): { head: string; text: string } {
+	const [first, ...more] = bullet.split(/\r?\n/);
+	const text = [LOG_LINE.exec(first)?.[3] ?? "", ...more].map((part) => part.trim()).filter(Boolean).join(" ");
+	return { head: headOf(first), text };
+}
+
 /**
- * A bullet's line with `note` in it. When the line has `previous` (the day's earlier
- * note) the note takes its place, so an edited note replaces the old text and a
- * cleared one removes it. Otherwise it is added after "; " (after " — " when the bullet
- * has no note yet), unless the line already says it (case aside). A multi-line note
- * joins into one line.
+ * A bullet with `note` in it. `bullet` is the bullet's first line and the continuation lines
+ * of its note (`findLogEntry`'s `start` to `noteEnd`), which count as the note too. When the
+ * note has `previous` (the day's earlier note) the new note takes its place, so an edited
+ * note replaces the old text and a cleared one removes it. Otherwise it is added after "; "
+ * (after " — " when the bullet has no note yet), unless the note already says it (case
+ * aside). A changed bullet is one line: a multi-line note joins into it.
  */
-export function mergeLogNote(line: string, note: string, previous = ""): string {
+export function mergeLogNote(bullet: string, note: string, previous = ""): string {
 	const added = oneLineNote(note);
-	const text = LOG_LINE.exec(line)?.[3]?.trim() ?? "";
-	const head = headOf(line);
+	const { head, text } = splitBullet(bullet);
 	const withText = (next: string): string => (next ? `${head} — ${next}` : head);
-	const old = previous.trim();
+	const old = oneLineNote(previous);
 	if (text && old && text.includes(old)) {
 		const next = text
 			.replace(old, () => added)
@@ -84,19 +119,19 @@ export function mergeLogNote(line: string, note: string, previous = ""): string 
 			.trim();
 		return withText(next);
 	}
-	if (!added || text.toLowerCase().includes(added.toLowerCase())) return line;
+	if (!added || text.toLowerCase().includes(added.toLowerCase())) return bullet;
 	return withText(text ? `${text}; ${added}` : added);
 }
 
 /**
- * A bullet's line with its note replaced by `note` (not joined): the day's text is the
- * whole note, so closing a week again keeps the log in step instead of piling edits up.
- * An empty `note` leaves the dated bullet alone.
+ * A bullet (as for `mergeLogNote`) with its note replaced by `note` (not joined), the
+ * continuation lines included: the day's text is the whole note, so closing a week again
+ * keeps the log in step instead of piling edits up. An empty `note` leaves the bullet alone.
  */
-export function setLogNote(line: string, note: string): string {
+export function setLogNote(bullet: string, note: string): string {
 	const added = oneLineNote(note);
-	if (!added) return line;
-	return `${headOf(line)} — ${added}`;
+	if (!added) return bullet;
+	return `${splitBullet(bullet).head} — ${added}`;
 }
 
 /** A bullet's date as a bare date or a link whose target is the date itself. */

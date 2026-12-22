@@ -55,6 +55,10 @@ All notable changes to Personal CRM. Versions follow
   A merge now clears the snooze only for a day after the last contact. With *Log to body*
   off, `hasLogEntry` counts a day up to the last contact as logged instead of always saying
   no, which had Journal log the same days again on every save.
+- **Replacing a day's note replaces all of it.** A note logged over several lines is written
+  as the bullet's first line plus indented lines, but a merge or `replaceNote` changed only the
+  first line, so `- 2026-12-01 — Lunch with Sam` kept the old note's second line under it. Its
+  indented lines are now part of the note; a nested task under the bullet is not, and stays.
 - **The reminder stamp no longer travels between devices.** `lastReminderAt` used to
   live in `data.json`, which both devices rewrite on start; a git merge of that one
   line left conflict markers, Obsidian couldn't parse the settings file, and the
