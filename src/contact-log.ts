@@ -12,10 +12,19 @@
  */
 export const CONTACT_METHODS = ["In person", "Phone", "Message", "Video call", "Email"] as const;
 
-/** The note with `method` as its first words, "Phone. Told him…", the form Journal writes. */
+/**
+ * The note with `method` as its first words, "Phone. Told him…", the form Journal writes.
+ * The box holds the user's own words, so a method word in them is theirs ("Phone call about
+ * the move" stays whole); only the exact form this writes, `method` alone or `method. …`,
+ * is taken as the method already there, so it isn't doubled.
+ */
 export function noteWithMethod(note: string, method: string): string {
-	const text = note.trim();
+	let text = note.trim();
 	if (!method) return text;
+	if (text === method) text = "";
+	else if (text.startsWith(`${method}.`) && /^\s|^$/.test(text.slice(method.length + 1))) {
+		text = text.slice(method.length + 1).trim();
+	}
 	return text ? `${method}. ${text}` : method;
 }
 

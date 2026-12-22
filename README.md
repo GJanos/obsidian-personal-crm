@@ -194,7 +194,9 @@ journal*; the log dialogs offer the same choice for that one log.
 
 The *Log contact with…* dialog has a **Method** dropdown (in person, phone, message,
 video call, email). The choice is written as the note's first words, `Phone. Told him…`,
-the same form the Journal plugin's Day entry uses.
+the same form the Journal plugin's Day entry uses. Words in the notes box stay as typed
+("Phone call about the move" keeps its "Phone"); only a note that already opens with the
+chosen method in that form (`Phone. …`) doesn't get it twice.
 
 Only a day inside a week note is written, into its own `*MM-DD*` section and by the
 same placement rules the Journal plugin uses. Logging the same person twice on a day

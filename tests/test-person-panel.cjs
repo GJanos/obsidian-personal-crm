@@ -67,6 +67,21 @@ async function boot(build, settings = {}) {
     await m.submit();
     check("a method opens the note, the way Journal's Day entry writes it", () =>
       assert.strictEqual(seen[3][1], "Phone. Told him the news.\nHe laughed."));
+    m.note = "Phone. Told him.";
+    await m.submit();
+    check("a note already opening with the method as written is not doubled", () =>
+      assert.strictEqual(seen[4][1], "Phone. Told him."));
+    m.note = "Phone";
+    await m.submit();
+    check("nor a note that is just the method", () => assert.strictEqual(seen[5][1], "Phone"));
+    m.note = "Phone call about the move";
+    await m.submit();
+    check("a method word in the user's own words is kept", () =>
+      assert.strictEqual(seen[6][1], "Phone. Phone call about the move"));
+    m.note = "Message. Then we met";
+    await m.submit();
+    check("another method's words are the user's text too", () =>
+      assert.strictEqual(seen[7][1], "Phone. Message. Then we met"));
     m.method = "";
 
     const before = seen.length;
