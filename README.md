@@ -504,11 +504,20 @@ The Journal plugin logs contacts through the plugin instance
     every call adds a bullet, sets the last contact, clears a snooze and writes the
     day's journal line, as a log dialog does.
   - `previous`: with `merge`, the day's earlier note, which the new note replaces.
-  - `replaceNote`: with `merge`, the day's note becomes `note` (its continuation lines
-    too) instead of joining it. An empty note leaves the bullet as it is.
-  - `silent`: no toast. The write is still one undo step.
+  - `replaceNote`: with `merge`, for a caller mirroring a note it wrote itself. Without
+    `previous` only a day the log doesn't have gets a bullet; a day it has is left as it
+    is. With `previous`, the day's note becomes `note` (its continuation lines too) only if
+    the bullet still says exactly `previous`; otherwise nothing is written, not even the
+    last contact. An empty note leaves the bullet as it is.
+  - `silent`: no toast, and no undo step: undo takes back what you did, not a write you
+    never saw.
   - `journalStyle`: `"line"`, `"highlight"` or `"none"`, the journal shape for this log
     (ignored with `merge`).
+- `logContacts(entries)`: many merged, silent logs in one go, each entry
+  `{ file, date, note?, previous?, replaceNote? }` as for `logContact`; the index is
+  rebuilt once at the end instead of once a person. Returns how many notes changed.
+  Journal sends a day's mentions this way, and calls `logContact` one by one on an older
+  CRM that doesn't have it.
 - `hasLogEntry(path, date)`: whether that person's contact log already has `date`.
   With *Log to body* on it looks for the day's bullet; off, the log is only
   `prm-last-contacted`, so a day on or before it counts as logged. A missing note is

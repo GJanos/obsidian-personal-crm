@@ -9,6 +9,18 @@ All notable changes to Personal CRM. Versions follow
 
 - **Method in the log dialog.** *Log contact with…* asks how you were in touch, with the
   same choices as the Journal plugin's Day entry, and writes it as the note's first words.
+- **`logContacts(entries)`** for other plugins: many merged, silent logs with one index
+  rebuild at the end, instead of one a person. Journal sends a day's mentions this way.
+
+### Changed
+
+- **`replaceNote` only replaces the caller's own note.** It overwrote the day's note
+  whatever it said, so a note written in the log between Journal's check and its write was
+  lost. Now a day the log has is left alone, unless `previous` is the note the bullet still
+  says, which is how Journal mirrors an edited mention; any other note stays, and nothing is
+  written.
+- **A silent log is no longer an undo step.** Journal's logs come with no toast, so the
+  next *Undo* took back a write you never saw instead of your own last change.
 
 ### Fixed
 

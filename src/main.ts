@@ -28,7 +28,7 @@ import { coerceISODate, formatCadence, formatDuration, isISODate, todayISO } fro
 import type { LoopRef, PersonRecord } from "./types";
 import { appendFollowUp, appendUnder, hasHeading, setTask } from "./loops";
 import { findHeading, sectionEnd, shallowestHeadingLevel } from "./markdown";
-import { findLogEntry, mergeLogNote, relinkLogLine, setLogNote } from "./contact-log";
+import { bulletSays, findLogEntry, mergeLogNote, relinkLogLine, setLogNote } from "./contact-log";
 import { dayMentions, type JournalLogStyle } from "./journal-write";
 import { journalApi } from "./shared/journal-client.js";
 import {
@@ -53,6 +53,24 @@ import { CONTRACT_VERSION } from "./shared/format-version.js";
 
 interface WriteOptions {
 	silent?: boolean;
+}
+
+/** One contact of a `logContacts` batch: a merged log of `date`, as `logContact` takes it. */
+export interface ContactLogEntry {
+	file: TFile;
+	date: string;
+	note?: string;
+	previous?: string;
+	replaceNote?: boolean;
+}
+
+/** How `logContact` writes: its options, plus whether the write is an undo step of its own. */
+interface ContactLogOptions {
+	merge?: boolean;
+	previous?: string;
+	journalStyle?: JournalLogStyle;
+	replaceNote?: boolean;
+	record?: boolean;
 }
 
 /** What a bulk edit actually did, so callers don't have to parse a toast. */
@@ -803,13 +821,23 @@ export default class PrmPlugin extends Plugin {
 	 *
 	 * `also` files are snapshotted too, in the same entry: a log that writes into the
 	 * day's journal is one action to the user, so one undo takes both back.
+	 *
+	 * `record: false` queues the write the same way but adds no undo entry, for a write
+	 * nobody saw happen (another plugin's silent log): undo is for what the user did.
 	 */
 	private async tracked(
 		file: TFile,
 		label: string,
 		mutate: () => Promise<void>,
 		also: TFile[] = [],
+		{ record = true }: { record?: boolean } = {},
 	): Promise<UndoEntry | null> {
+		if (!record) {
+			return this.writes.run(file.path, async () => {
+				await mutate();
+				return null;
+			});
+		}
 		return this.writes.run(file.path, async () => {
 			const before = await this.app.vault.read(file);
 			const alsoBefore = new Map<string, string>();
@@ -1222,8 +1250,13 @@ export default class PrmPlugin extends Plugin {
 	 * plugin's API v2 (see journal-write.ts): `journalStyle` picks this log's shape, and the
 	 * setting's is the default for the one-click paths that have no dialog to ask in.
 	 *
-	 * `replaceNote` (with `merge`) sets the day's note instead of joining it, for callers that
-	 * re-read the day and want the log to mirror it. `silent` keeps the write off the toasts.
+	 * `replaceNote` (with `merge`) is for a caller that wrote the day's note itself and now
+	 * mirrors an edit of it. Without `previous` a day the log has is left as it is (only a
+	 * missing day gets its bullet), so a note written there in the meantime isn't overwritten.
+	 * With `previous`, the note the caller wrote before, the bullet's note becomes `note`, its
+	 * continuation lines too, only when the bullet still says exactly `previous`; otherwise
+	 * nothing at all is written. `silent` keeps the write off the toasts and off the undo
+	 * stack: undo is for what the user did, and a write they never saw would be undone first.
 	 */
 	async logContact(
 		file: TFile,
@@ -1247,7 +1280,53 @@ export default class PrmPlugin extends Plugin {
 			new Notice(`"${date}" isn't a valid date (expected YYYY-MM-DD).`);
 			return;
 		}
+		try {
+			const { entry, wroteJournal } = await this.writeContactLog(file, date, note, {
+				merge,
+				previous,
+				journalStyle,
+				replaceNote,
+				record: !silent,
+			});
+			const inJournal = wroteJournal ? " Also in the day's journal." : "";
+			this.afterWrite(`Logged contact with ${file.basename}.${inJournal}`, entry, { silent });
+		} catch (err) {
+			this.reportWriteError(file, err);
+		}
+	}
 
+	/**
+	 * Many merged logs at once, for another plugin re-reading its notes (Journal's day
+	 * mentions): each entry is `logContact(file, date, note, { merge: true, previous,
+	 * replaceNote, silent: true })`, so off the toasts and the undo stack, and the index is
+	 * rebuilt once at the end instead of once a person. Returns how many notes changed. An
+	 * entry with an invalid date is skipped; a failed write is reported and the rest go on.
+	 */
+	async logContacts(entries: ContactLogEntry[]): Promise<number> {
+		let changed = 0;
+		for (const { file, date, note, previous, replaceNote = false } of entries) {
+			if (!(file instanceof TFile) || !isISODate(date)) continue;
+			try {
+				const result = await this.writeContactLog(file, date, note, { merge: true, previous, replaceNote, record: false });
+				if (result.changed) changed++;
+			} catch (err) {
+				this.reportWriteError(file, err);
+			}
+		}
+		if (entries.length > 0) {
+			this.engine.rebuild();
+			this.refreshStatusBar();
+		}
+		return changed;
+	}
+
+	/** One log's write (see `logContact`), queued; whether it changed the note, and its undo entry. */
+	private async writeContactLog(
+		file: TFile,
+		date: string,
+		note: string | undefined,
+		{ merge = false, previous, journalStyle, replaceNote = false, record = true }: ContactLogOptions,
+	): Promise<{ entry: UndoEntry | null; wroteJournal: boolean; changed: boolean }> {
 		// The Journal plugin's Day entry is already writing that day; a line back into it
 		// would duplicate what it just read. Someone whose journal mentions are opted out
 		// of gets no line either: it would never count, and the opt-out is about their
@@ -1258,40 +1337,49 @@ export default class PrmPlugin extends Plugin {
 			: (journalStyle ?? this.settings.journalLogStyle);
 		const day = style === "none" || optedOut ? null : await this.journalDayFor(date);
 		const also = day && day.file.path !== file.path ? [day.file] : [];
+		// A mirror replaces a note the caller wrote, and only that one: no bullet saying it,
+		// nothing to do, and not even the frontmatter is touched.
+		const mirror = merge && replaceNote && Boolean(previous?.trim());
 
-		const label = `Log contact with ${file.basename}`;
 		let wroteJournal = false;
-		try {
-			const entry = await this.tracked(
-				file,
-				label,
-				async () => {
-					// Frontmatter first. The failure this guards against is malformed YAML —
-					// which is exactly what processFrontMatter throws on — and with the body
-					// log written first, that left the bullet applied with no undo entry, so
-					// every retry added another copy.
-					await this.app.fileManager.processFrontMatter(file, (fm: MutableFrontmatter) => {
-						// An explicit "I've handled this" makes any snooze meaningless. A merge
-						// (Journal re-reading its days, silently) only counts as one for a day after
-						// the last contact: an old day, or that day saved again, said nothing new,
-						// and clearing then undid a snooze set since without telling anyone.
-						const current = coerceISODate(fm[FRONTMATTER_KEYS.lastContacted]);
-						if (!merge || !current || current < date) delete fm[FRONTMATTER_KEYS.snoozeUntil];
-						if (merge) setLastContacted(fm, date);
-						else fm[FRONTMATTER_KEYS.lastContacted] = date;
-					});
-					if (this.settings.logToBody) await this.appendBodyLog(file, date, note, merge ? { previous, replace: replaceNote } : null);
-					if (also.length > 0) {
-						wroteJournal = await this.writeJournalEntry(day!, date, file.basename, style, note);
-					}
-				},
-				also,
-			);
-			const inJournal = wroteJournal ? " Also in the day's journal." : "";
-			this.afterWrite(`Logged contact with ${file.basename}.${inJournal}`, entry, { silent });
-		} catch (err) {
-			this.reportWriteError(file, err);
-		}
+		let changed = false;
+		const entry = await this.tracked(
+			file,
+			`Log contact with ${file.basename}`,
+			async () => {
+				const start = await this.app.vault.read(file);
+				if (mirror && !(this.settings.logToBody && this.mirrors(start, date, previous ?? ""))) return;
+				// Frontmatter first. The failure this guards against is malformed YAML —
+				// which is exactly what processFrontMatter throws on — and with the body
+				// log written first, that left the bullet applied with no undo entry, so
+				// every retry added another copy.
+				await this.app.fileManager.processFrontMatter(file, (fm: MutableFrontmatter) => {
+					// An explicit "I've handled this" makes any snooze meaningless. A merge
+					// (Journal re-reading its days, silently) only counts as one for a day after
+					// the last contact: an old day, or that day saved again, said nothing new,
+					// and clearing then undid a snooze set since without telling anyone.
+					const current = coerceISODate(fm[FRONTMATTER_KEYS.lastContacted]);
+					if (!merge || !current || current < date) delete fm[FRONTMATTER_KEYS.snoozeUntil];
+					if (merge) setLastContacted(fm, date);
+					else fm[FRONTMATTER_KEYS.lastContacted] = date;
+				});
+				if (this.settings.logToBody) await this.appendBodyLog(file, date, note, merge ? { previous, replace: replaceNote } : null);
+				if (also.length > 0) {
+					wroteJournal = await this.writeJournalEntry(day!, date, file.basename, style, note);
+				}
+				changed = (await this.app.vault.read(file)) !== start || wroteJournal;
+			},
+			also,
+			{ record },
+		);
+		return { entry, wroteJournal, changed };
+	}
+
+	/** Whether `data`'s contact log has `date`'s bullet saying exactly `previous` (see `bulletSays`). */
+	private mirrors(data: string, date: string, previous: string): boolean {
+		const match = findHeading(data, this.settings.bodyLogHeading);
+		const day = match && findLogEntry(data, match.afterLine, sectionEnd(data, match), date);
+		return Boolean(day && bulletSays(data.slice(day.start, day.noteEnd), previous));
 	}
 
 	/**
@@ -1605,13 +1693,18 @@ export default class PrmPlugin extends Plugin {
 			// destroyed it. These bytes are the bytes being written, so they can't lag.
 			const match = findHeading(data, heading);
 			const day = match && sameDay ? findLogEntry(data, match.afterLine, sectionEnd(data, match), date) : null;
+			// `replace` with `previous` mirrors the caller's own note (see logContact): checked
+			// again here, on the bytes being written, so an edit since leaves the log alone.
+			const mirror = sameDay?.replace === true && Boolean(sameDay.previous?.trim());
 			if (day) {
 				const bullet = data.slice(day.start, day.noteEnd);
+				if (sameDay?.replace && !(mirror && bulletSays(bullet, sameDay.previous ?? ""))) return data;
 				const merged = sameDay?.replace
 					? setLogNote(bullet, note ?? "")
 					: mergeLogNote(bullet, note ?? "", sameDay?.previous);
 				return `${data.slice(0, day.start)}${merged}${data.slice(day.noteEnd)}`;
 			}
+			if (mirror) return data;
 			if (match) {
 				return `${data.slice(0, match.afterLine)}${entry}\n${data.slice(match.afterLine)}`;
 			}

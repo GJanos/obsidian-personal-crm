@@ -104,6 +104,11 @@ Three features compose off this and will break if it changes:
 those three re-introduces bugs that were already fixed: clobbering a concurrent edit,
 interleaving multi-step writes, and an undo entry that absorbs someone else's change.
 
+One deliberate exception to "undoable": a **silent** write (another plugin's log, through
+`logContact(..., { silent: true })` or `logContacts`) is queued and atomic but records no
+undo entry (`tracked(..., { record: false })`). It showed no toast, so as an undo step it
+was what the next *Undo* took back, instead of the user's own last change.
+
 ### 3.4 Obsidian's cache is one-directional
 
 `getFileCache(f).links` holds links written **in** `f`, never links pointing **at** it.

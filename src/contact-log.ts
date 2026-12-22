@@ -102,6 +102,15 @@ export function mergeLogNote(bullet: string, note: string, previous = ""): strin
 }
 
 /**
+ * Whether a bullet (as for `mergeLogNote`) says exactly `note`, both read as one line: the test
+ * a mirror (`replaceNote` with `previous`) passes before it replaces a note, so it only ever
+ * replaces the note its caller wrote there, never one the user wrote or another log joined.
+ */
+export function bulletSays(bullet: string, note: string): boolean {
+	return splitBullet(bullet).text === oneLineNote(note);
+}
+
+/**
  * A bullet (as for `mergeLogNote`) with its note replaced by `note` (not joined), the
  * continuation lines included: the day's text is the whole note, so closing a week again
  * keeps the log in step instead of piling edits up. An empty `note` leaves the bullet alone.
