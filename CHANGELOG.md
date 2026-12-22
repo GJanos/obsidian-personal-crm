@@ -9,15 +9,79 @@ All notable changes to Personal CRM. Versions follow
 
 - **Method in the log dialog.** *Log contact with…* asks how you were in touch, with the
   same choices as the Journal plugin's Day entry, and writes it as the note's first words.
+
+### Fixed
+
+- **Journal's logging no longer undoes a snooze.** A merged log (the Journal plugin
+  re-reading its days, without a toast) cleared `prm-snooze-until` even for a day before the
+  last contact, so closing a week could make a snoozed person due again with no word of it.
+  A merge now clears the snooze only for a day after the last contact. With *Log to body*
+  off, `hasLogEntry` counts a day up to the last contact as logged instead of always saying
+  no, which had Journal log the same days again on every save.
+- **Replacing a day's note replaces all of it.** A note logged over several lines is written
+  as the bullet's first line plus indented lines, but a merge or `replaceNote` changed only the
+  first line, so `- 2026-12-01 — Lunch with Sam` kept the old note's second line under it. Its
+  indented lines are now part of the note; a nested task under the bullet is not, and stays.
+
+## 1.11.0 — 2026-12-11
+
+### Added
+
+- **`hasLogEntry(path, date)`** for other plugins: whether the person note's contact log
+  already has a bullet for that day. The Journal plugin asks before logging a day's text
+  mention, because a plain-name mention writes a bullet but no link, so the index's
+  `contactDates` never learns that day and it was logged again on every save. See
+  [For other plugins](README.md#for-other-plugins).
+
+### Fixed
+
+- **`replaceNote` with nothing new keeps the line.** An empty note used to strip the day's
+  bullet down to its date.
+
+## 1.10.0 — 2026-11-18
+
+### Added
+
+- **`replaceNote` and `silent` for `logContact`.** With `merge`, `replaceNote` sets the day's
+  note instead of joining it, so a caller that re-reads the day (Journal closing a week) keeps
+  the log in step rather than piling edits up; `silent` logs without a toast.
+
+## 1.9.0 — 2026-11-14
+
+### Added
+
+- **Link suggestions find a note by its aliases.** `[[` in the note and follow-up boxes also
+  offers a note whose `aliases` match what you typed.
+
+### Fixed
+
+- The README showed the journal's logged line as a bullet; it is a plain line, `Met [[Sam]] — …`.
+
+## 1.8.1 — 2026-11-08
+
+### Fixed
+
+- **The reminder stamp no longer travels between devices.** `lastReminderAt` used to
+  live in `data.json`, which both devices rewrite on start; a git merge of that one
+  line left conflict markers, Obsidian couldn't parse the settings file, and the
+  plugin reloaded defaults — including a guessed people folder (2026-11-04). The
+  stamp now lives in Obsidian's per-device local storage
+  (`App.loadLocalStorage`), an old value is adopted once and removed from `data.json`,
+  and `data.json` changes only when a setting does.
+
+## 1.8.0 — 2026-10-28
+
+### Added
+
 - **A logged contact reaches the day's journal.** Logging from the dashboard, the
   reach-out panel or a person's panel also writes it into that day's week note — a
-  plain `- Met [[Sam]] — …` line in the day's log, or a `h: Met [[Sam]]` highlight with
-  one `e:` per line of notes, the shape the Journal plugin's Day entry writes for
-  someone met. The default shape is a setting; the log dialogs offer the same choice
-  per log. The line goes into the day's own `*MM-DD*` section by the Journal plugin's
-  placement rules, logging the same person twice on a day merges, someone already
-  named that day is left alone, and one undo takes the person's note and the journal
-  line back together. A Day entry save (`merge`) never writes back into the journal.
+  plain `Met [[Sam]] — …` line in the day's log (not a bullet), or a `h: Met [[Sam]]`
+  highlight with one `e:` per line of notes, the shape the Journal plugin's Day entry
+  writes for someone met. The default shape is a setting; the log dialogs offer the same
+  choice per log. The Journal plugin writes the line (its API v2), into the day's own
+  `*MM-DD*` section by its placement rules, so without it nothing is written; logging the
+  same person twice on a day merges, someone already named that day is left alone, and
+  one undo takes the person's note and the journal line back together. A Day entry save (`merge`) never writes back into the journal.
   Someone with `prm-ignore-journal: true` gets no line — it would never count, and the
   opt-out is about their presence in the journal, not only about counting it. A log
   dialog says so when the chosen date has no week note to write into.
@@ -31,7 +95,8 @@ All notable changes to Personal CRM. Versions follow
   rather than the Monday the filename names, with the year rolling over in a week that
   spans New Year. The day lines are plain text the metadata cache doesn't record, so
   those notes are read from disk: once per modification, in the background, followed by
-  one rebuild. Until then a note is dated by its filename, as before.
+  one rebuild. Until then a note is dated by its filename, as before. A day line may end
+  in its `^dMMDD` block ID, and the default pattern allows one.
 - **Frontmatter links count as contact.** On a dated note, `[[links]]` under the keys in
   *Frontmatter keys that count as contact* (`with` by default) count on the note's date.
   Events that list who was there now feed contact history.
@@ -46,26 +111,11 @@ All notable changes to Personal CRM. Versions follow
   dashboard's own rows with their actions. It floats in the top-right corner without
   blocking the vault, and stays until its X is clicked. Someone logged or snoozed from
   it is dimmed in place rather than removed. *Show reach-out reminder* opens it any time.
+- **`[[` link suggestions** in the notes and follow-up boxes, from the shared
+  `link-suggest.js`.
 
 ### Fixed
 
-- **Journal's logging no longer undoes a snooze.** A merged log (the Journal plugin
-  re-reading its days, without a toast) cleared `prm-snooze-until` even for a day before the
-  last contact, so closing a week could make a snoozed person due again with no word of it.
-  A merge now clears the snooze only for a day after the last contact. With *Log to body*
-  off, `hasLogEntry` counts a day up to the last contact as logged instead of always saying
-  no, which had Journal log the same days again on every save.
-- **Replacing a day's note replaces all of it.** A note logged over several lines is written
-  as the bullet's first line plus indented lines, but a merge or `replaceNote` changed only the
-  first line, so `- 2026-12-01 — Lunch with Sam` kept the old note's second line under it. Its
-  indented lines are now part of the note; a nested task under the bullet is not, and stays.
-- **The reminder stamp no longer travels between devices.** `lastReminderAt` used to
-  live in `data.json`, which both devices rewrite on start; a git merge of that one
-  line left conflict markers, Obsidian couldn't parse the settings file, and the
-  plugin reloaded defaults — including a guessed people folder (2026-11-04). The
-  stamp now lives in Obsidian's per-device local storage
-  (`App.loadLocalStorage`), an old value is adopted once and removed from `data.json`,
-  and `data.json` changes only when a setting does.
 - **A cadence reads as set.** A 45-day tier showed as "every 2mo"; it now reads "every
   45d". Whole weeks, months and years keep their unit. Rounded durations (lateness,
   usual gaps) stay in weeks up to two months, so 45 days is "6w".

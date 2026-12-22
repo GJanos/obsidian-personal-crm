@@ -489,6 +489,32 @@ note** keeps it readable, at the cost of an unresolved link in your vault.
 No hotkeys are bound by default — notably, undo is *not* mapped to Cmd+Z, so it
 can't interfere with normal editor undo. Bind it yourself if you want one.
 
+## For other plugins
+
+The Journal plugin logs contacts through the plugin instance
+(`app.plugins.plugins["personal-crm"]`). What it uses:
+
+- `engine.all()`: every person as a `PersonRecord` (`src/types.ts`), with `path` and
+  `contactDates` (newest first).
+- `logContact(file, date?, note?, options?)`: logs a contact on `date` (`YYYY-MM-DD`,
+  today by default), as the log dialog does. Options:
+  - `merge`: one bullet a day. A day the log already has gets the note there, an older
+    day never moves the last contact back, and only a day after the last contact clears a
+    snooze. Nothing is written into the journal: the caller is the journal. Without it
+    every call adds a bullet, sets the last contact, clears a snooze and writes the
+    day's journal line, as a log dialog does.
+  - `previous`: with `merge`, the day's earlier note, which the new note replaces.
+  - `replaceNote`: with `merge`, the day's note becomes `note` (its continuation lines
+    too) instead of joining it. An empty note leaves the bullet as it is.
+  - `silent`: no toast. The write is still one undo step.
+  - `journalStyle`: `"line"`, `"highlight"` or `"none"`, the journal shape for this log
+    (ignored with `merge`).
+- `hasLogEntry(path, date)`: whether that person's contact log already has `date`.
+  With *Log to body* on it looks for the day's bullet; off, the log is only
+  `prm-last-contacted`, so a day on or before it counts as logged. A missing note is
+  `false`. Journal asks before logging a plain-name mention, which writes no link and so
+  never reaches `contactDates`.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
