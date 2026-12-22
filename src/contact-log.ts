@@ -6,6 +6,19 @@
  * and an edited note replaces its old text rather than piling up next to it.
  */
 
+/**
+ * The ways a contact happens. Keep the same words as `CONTACT_METHODS` in the Journal
+ * plugin (`src/day-entry.ts`): its Day entry reads them back from the day's note.
+ */
+export const CONTACT_METHODS = ["In person", "Phone", "Message", "Video call", "Email"] as const;
+
+/** The note with `method` as its first words, "Phone. Told him…", the form Journal writes. */
+export function noteWithMethod(note: string, method: string): string {
+	const text = note.trim();
+	if (!method) return text;
+	return text ? `${method}. ${text}` : method;
+}
+
 /** A log bullet: "- 2026-10-17", "- [[2026-10-17]]" or "- [[Note|2026-10-17]]", then " — the note". */
 const LOG_LINE = /^[-*] (?:\[\[(?:[^\]|]*\|)?(\d{4}-\d{2}-\d{2})\]\]|(\d{4}-\d{2}-\d{2}))(?: — (.*))?\s*$/;
 

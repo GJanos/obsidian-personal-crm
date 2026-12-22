@@ -16,6 +16,7 @@ import { tierById } from "./settings";
 import type { LoopRef, PersonRecord, Tier } from "./types";
 import { addDays, formatCadence, formatDuration, isISODate, relativeToToday, todayISO } from "./dates";
 import { trailingMonths } from "./calendar";
+import { CONTACT_METHODS, noteWithMethod } from "./contact-log";
 import { loopFile, readLoops } from "./loops";
 import { attachLinkSuggest } from "./shared/link-suggest.js";
 import type { JournalLogStyle } from "./journal-write";
@@ -962,6 +963,8 @@ function journalStyleEditor(
 
 export class LogContactModal extends PrmModal {
 	private date = todayISO();
+	/** One of CONTACT_METHODS, or "" when not chosen. */
+	private method = "";
 	private note = "";
 	private journalStyle: JournalLogStyle;
 	private journalHint: ((note: string) => void) | null = null;
@@ -1014,6 +1017,15 @@ export class LogContactModal extends PrmModal {
 
 		this.error = contentEl.createDiv({ cls: "prm-form-error" });
 
+		new Setting(contentEl)
+			.setName("Method")
+			.setDesc("Optional. How you were in touch. Written as the note's first words.")
+			.addDropdown((d) => {
+				d.addOption("", "Not set");
+				for (const method of CONTACT_METHODS) d.addOption(method, method);
+				d.setValue(this.method).onChange((next) => (this.method = next));
+			});
+
 		// Full width and multi-line rather than a Setting's narrow control column,
 		// so there's room to actually write and re-read what you wrote.
 		const noteField = noteEditor(contentEl, {
@@ -1062,10 +1074,11 @@ export class LogContactModal extends PrmModal {
 
 	private async submit(): Promise<void> {
 		if (!isISODate(this.date)) return;
+		const note = noteWithMethod(this.note, this.method) || undefined;
 		if (this.bulk) {
 			const { onSubmit } = this.bulk;
 			this.close();
-			onSubmit(this.date, this.note.trim() || undefined, this.journalStyle);
+			onSubmit(this.date, note, this.journalStyle);
 			return;
 		}
 		if (!this.record) return;
@@ -1073,7 +1086,7 @@ export class LogContactModal extends PrmModal {
 		this.onSubmitted?.();
 		this.close();
 		if (file instanceof TFile) {
-			await this.plugin.logContact(file, this.date, this.note.trim() || undefined, {
+			await this.plugin.logContact(file, this.date, note, {
 				journalStyle: this.journalStyle,
 			});
 		}

@@ -192,6 +192,10 @@ The Journal plugin's Day entry writes the highlight shape for someone met, so th
 two produce the same note. Pick the default under *Write the contact into the day's
 journal*; the log dialogs offer the same choice for that one log.
 
+The *Log contact with…* dialog has a **Method** dropdown (in person, phone, message,
+video call, email). The choice is written as the note's first words, `Phone. Told him…`,
+the same form the Journal plugin's Day entry uses.
+
 Only a day inside a week note is written, into its own `*MM-DD*` section and by the
 same placement rules the Journal plugin uses. Logging the same person twice on a day
 merges into the line already there, and someone already named that day (a sentence, a

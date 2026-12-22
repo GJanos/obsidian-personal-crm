@@ -60,6 +60,15 @@ async function boot(build, settings = {}) {
     check("a whitespace-only note is passed as undefined", () =>
       assert.strictEqual(seen[1][1], undefined));
 
+    m.method = "Phone";
+    await m.submit();
+    check("a method alone is the note", () => assert.strictEqual(seen[2][1], "Phone"));
+    m.note = " Told him the news.\nHe laughed. ";
+    await m.submit();
+    check("a method opens the note, the way Journal's Day entry writes it", () =>
+      assert.strictEqual(seen[3][1], "Phone. Told him the news.\nHe laughed."));
+    m.method = "";
+
     const before = seen.length;
     m.date = "not-a-date";
     await m.submit();

@@ -7,6 +7,8 @@ All notable changes to Personal CRM. Versions follow
 
 ### Added
 
+- **Method in the log dialog.** *Log contact with…* asks how you were in touch, with the
+  same choices as the Journal plugin's Day entry, and writes it as the note's first words.
 - **A logged contact reaches the day's journal.** Logging from the dashboard, the
   reach-out panel or a person's panel also writes it into that day's week note — a
   plain `- Met [[Sam]] — …` line in the day's log, or a `h: Met [[Sam]]` highlight with
