@@ -16,7 +16,7 @@ import { tierById } from "./settings";
 import type { LoopRef, PersonRecord, Tier } from "./types";
 import { addDays, formatCadence, formatDuration, isISODate, relativeToToday, todayISO } from "./dates";
 import { trailingMonths } from "./calendar";
-import { CONTACT_METHODS, noteWithMethod } from "./contact-log";
+import { CONTACT_METHODS, noteWithMethod } from "./shared/contact-method.js";
 import { loopFile, readLoops } from "./loops";
 import { attachLinkSuggest } from "./shared/link-suggest.js";
 import type { JournalLogStyle } from "./journal-write";

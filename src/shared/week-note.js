@@ -5,7 +5,9 @@
 // italic day line (`*10-19*`), which may end in the day's block ID (`*10-19* ^d1019`) so an event
 // note can link to the exact day (`[[2026-W43#^d1019|Mon, Oct 19]]`). Under a day: the mantra
 // checkboxes, a blank line, then the `h: …` highlights with their `e: …` details and the private
-// log. The week table (`| date | imp | gen | … |`) has a row per
+// log. A detail is always one `e:` line: one typed over several lines keeps them with `<br>`
+// between (`e: with [[Anna]]<br>then walked`), which Obsidian shows as a break; read it with
+// detailLines, never as one line of text. The week table (`| date | imp | gen | … |`) has a row per
 // day (`| **10-19** | Y | 7 | … |`); imp = Y marks a big day.
 //
 // Source: plugin-tools/shared/week-note.js. `node ../plugin-tools/sync-shared.js` copies it into
@@ -19,6 +21,16 @@ export const CHECKBOX = /^\s*- \[.\]/;
 export const WEEK_NAME = /^(\d{4})-W(\d{2})$/;
 
 export const isYes = value => /^y$/i.test(value ?? "");
+
+// Text with the line breaks typed as "\n" (or as a "/n" standing alone) made real ones.
+export const realBreaks = text => String(text ?? "").replace(/[ \t]*(?:\\n|(?<!\S)\/n(?!\S))[ \t]*/g, "\n");
+
+// The lines of a highlight's detail (an `e:` line's text, or a detail as typed): split at each
+// `<br>` (any case, `<br/>`, `<br />`), each line break, and each break typed as "\n" or "/n".
+// Each line trimmed, blank ones dropped. A plain-text consumer joins them ("; " in a contact
+// note), a rendering one shows them as lines.
+export const detailLines = detail => realBreaks(detail).split(/\s*(?:<br\s*\/?>|\r?\n)\s*/i)
+    .map(line => line.trim()).filter(Boolean);
 
 // The block ID of the day "MM-DD": d + MMDD ("08-18" → "d0818"). Unique inside a week note.
 export const dayAnchor = monthDay => `d${monthDay.replace("-", "")}`;
