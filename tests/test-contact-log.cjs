@@ -87,6 +87,40 @@ const check=(n,f)=>{try{f();console.log(`  ✓ ${n}`);passed++;}catch(e){console
   await plugin.logContact(file, "2026-08-18", "quiet", { merge: true, silent: true });
   check("silent logs the day without a toast", () => assert.deepStrictEqual(notices, []));
 
+  console.log("\nAn older day's log keeps a newer snooze");
+  for (const logToBody of [true, false]) {
+    const w = makeVault();
+    w.addFile("People/Sam.md", "---\ntags:\n  - people\nprm-tier: close\nprm-last-contacted: 2026-12-01\nprm-snooze-until: 2027-01-15\n---\n## Contact log\n- 2026-12-01 — Phone\n");
+    const p = new PluginClass(w.app, { id: "personal-crm" });
+    p.__data = { configured: true, notifyOnStartup: false, showStatusBar: false, logToBody,
+      linkDailyNoteInLog: false, personFolders: ["People"], journalSources: [] };
+    await p.onload();
+    p.engine.rebuild();
+    const sam = w.app.vault.getAbstractFileByPath("People/Sam.md");
+    const fm = () => w.store.get("People/Sam.md").split("---")[1];
+    const mode = logToBody ? "log in the body" : "no body log";
+    await p.logContact(sam, "2026-11-20", "lunch", { merge: true, replaceNote: true, silent: true });
+    check(`${mode}: an older day's merge leaves the snooze`, () => assert.match(fm(), /prm-snooze-until: ['"]?2027-01-15/));
+    check(`${mode}: and the last contact`, () => assert.match(fm(), /prm-last-contacted: ['"]?2026-12-01/));
+    await p.logContact(sam, "2026-12-01", "Phone", { merge: true, silent: true });
+    check(`${mode}: a merge of the last contact's own day leaves the snooze`, () =>
+      assert.match(fm(), /prm-snooze-until: ['"]?2027-01-15/));
+    const older = await p.hasLogEntry("People/Sam.md", "2026-11-20");
+    const sameDay = await p.hasLogEntry("People/Sam.md", "2026-12-01");
+    const newer = await p.hasLogEntry("People/Sam.md", "2026-12-05");
+    const missing = await p.hasLogEntry("People/Nobody.md", "2026-12-01");
+    if (logToBody) {
+      check(`${mode}: hasLogEntry answers from the log's bullets`, () =>
+        assert.deepStrictEqual([older, sameDay, newer], [true, true, false]));
+    } else {
+      check(`${mode}: hasLogEntry counts a day up to the last contact as logged`, () =>
+        assert.deepStrictEqual([older, sameDay, newer], [true, true, false]));
+    }
+    check(`${mode}: hasLogEntry is false for a missing note`, () => assert.strictEqual(missing, false));
+    await p.logContact(sam, "2026-12-05", undefined, { merge: true, silent: true });
+    check(`${mode}: a newer day's merge clears the snooze`, () => assert.doesNotMatch(fm(), /prm-snooze-until/));
+  }
+
   console.log("\nLogging a day that lives in a week note links back to that day");
   {
     const w = makeVault();

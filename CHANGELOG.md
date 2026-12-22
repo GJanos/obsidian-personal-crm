@@ -49,6 +49,12 @@ All notable changes to Personal CRM. Versions follow
 
 ### Fixed
 
+- **Journal's logging no longer undoes a snooze.** A merged log (the Journal plugin
+  re-reading its days, without a toast) cleared `prm-snooze-until` even for a day before the
+  last contact, so closing a week could make a snoozed person due again with no word of it.
+  A merge now clears the snooze only for a day after the last contact. With *Log to body*
+  off, `hasLogEntry` counts a day up to the last contact as logged instead of always saying
+  no, which had Journal log the same days again on every save.
 - **The reminder stamp no longer travels between devices.** `lastReminderAt` used to
   live in `data.json`, which both devices rewrite on start; a git merge of that one
   line left conflict markers, Obsidian couldn't parse the settings file, and the

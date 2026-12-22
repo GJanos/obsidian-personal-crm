@@ -1271,10 +1271,14 @@ export default class PrmPlugin extends Plugin {
 					// log written first, that left the bullet applied with no undo entry, so
 					// every retry added another copy.
 					await this.app.fileManager.processFrontMatter(file, (fm: MutableFrontmatter) => {
+						// An explicit "I've handled this" makes any snooze meaningless. A merge
+						// (Journal re-reading its days, silently) only counts as one for a day after
+						// the last contact: an old day, or that day saved again, said nothing new,
+						// and clearing then undid a snooze set since without telling anyone.
+						const current = coerceISODate(fm[FRONTMATTER_KEYS.lastContacted]);
+						if (!merge || !current || current < date) delete fm[FRONTMATTER_KEYS.snoozeUntil];
 						if (merge) setLastContacted(fm, date);
 						else fm[FRONTMATTER_KEYS.lastContacted] = date;
-						// An explicit "I've handled this" makes any snooze meaningless.
-						delete fm[FRONTMATTER_KEYS.snoozeUntil];
 					});
 					if (this.settings.logToBody) await this.appendBodyLog(file, date, note, merge ? { previous, replace: replaceNote } : null);
 					if (also.length > 0) {
@@ -1294,11 +1298,19 @@ export default class PrmPlugin extends Plugin {
 	 * Whether the person note at `path` already has a contact-log bullet for `date`.
 	 * Journal asks before logging a day's mention again: a plain-name mention writes a
 	 * bullet but no link, so the index's `contactDates` never learns that day.
+	 *
+	 * With `logToBody` off there are no bullets: the log is the last-contacted date alone,
+	 * so a day on or before it counts as logged. A merge of such a day (what Journal sends)
+	 * changes nothing, and answering false made Journal log it again on every save.
 	 */
 	async hasLogEntry(path: string, date: string): Promise<boolean> {
-		if (!this.settings.logToBody) return false;
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) return false;
+		if (!this.settings.logToBody) {
+			const fm = frontmatterOf(this.app.metadataCache.getFileCache(file));
+			const last = coerceISODate(fm[FRONTMATTER_KEYS.lastContacted]);
+			return Boolean(last && date <= last);
+		}
 		const data = await this.app.vault.cachedRead(file);
 		const match = findHeading(data, this.settings.bodyLogHeading);
 		return Boolean(
