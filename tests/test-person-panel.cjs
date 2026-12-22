@@ -99,6 +99,24 @@ async function boot(build, settings = {}) {
     });
   }
 
+  console.log("\nLog contact with… for one person writes the method into that person's log");
+  {
+    const { plugin, store } = await boot((v) => {
+      v.addFile("People/Sam.md", "---\ntags:\n  - people\nprm-tier: inner\n---\n");
+    }, { logToBody: true });
+    const m = new M.LogContactModal(plugin, plugin.engine.get("People/Sam.md"));
+    m.close = () => {};
+    m.date = "2026-08-02";
+    m.method = "Phone";
+    m.note = "Told him the news.\nHe laughed.";
+    await m.submit();
+    const text = store.get("People/Sam.md");
+    check("the bullet opens with the method, the lines kept under it", () =>
+      assert.ok(text.includes("- 2026-08-02 — Phone. Told him the news.\n  He laughed."), text));
+    check("and it is the dialog's own undo step", () =>
+      assert.ok(/Sam/.test(plugin.undo.peekUndo().label), plugin.undo.peekUndo().label));
+  }
+
   console.log("\nThe person panel logs one person with its own date and note");
   {
     const { plugin, store } = await boot((v) => {
