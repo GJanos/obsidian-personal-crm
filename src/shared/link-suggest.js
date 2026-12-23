@@ -40,6 +40,10 @@ function aliasesOf(app, file) {
     return aliases.length ? aliases : normalizeAliases(frontmatter?.alias);
 }
 
+// Text as it is compared with what's typed: no capitals and no accents, so "Béla" finds the note
+// Bela and "gyor" finds Győr.
+export const searchText = value => String(value).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 // How well `name` answers what was typed: names starting with it first, then ones with a word
 // starting with it, then the rest; -1 for no match.
 function matchRank(name, typed) {
@@ -50,11 +54,11 @@ function matchRank(name, typed) {
 // matched is kept so equal ranks compare by it, not by the note's name.
 function bestMatch(note, typed) {
     const name = noteName(note);
-    const own = matchRank(name.toLowerCase(), typed);
+    const own = matchRank(searchText(name), typed);
     if (own !== -1) return { rank: own, text: name, alias: null };
     let best = null;
     for (const alias of normalizeAliases(note.aliases)) {
-        const rank = matchRank(alias.toLowerCase(), typed);
+        const rank = matchRank(searchText(alias), typed);
         if (rank === -1 || (best && (rank > best.rank || (rank === best.rank && alias.length >= best.text.length)))) continue;
         best = { rank, text: alias, alias };
     }
@@ -64,14 +68,14 @@ function bestMatch(note, typed) {
 // The alias of `note` that `query` matched when the note's own name didn't: the picked link then
 // shows the alias, as the editor's own suggestions do. Null when the name matched, or none did.
 export function linkAlias(note, query) {
-    const typed = query.trim().toLowerCase();
+    const typed = searchText(query.trim());
     return typed ? bestMatch(note, typed)?.alias ?? null : null;
 }
 
 // The notes whose name or an alias has `query` in it, ranked the same way either way; a name
 // match wins a tie, then the shorter match, then the shorter note name.
 export function linkMatches(notes, query, limit = 8) {
-    const typed = query.trim().toLowerCase();
+    const typed = searchText(query.trim());
     if (!typed) return [];
     return notes
         .map(note => ({ note, match: bestMatch(note, typed) }))
