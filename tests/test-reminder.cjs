@@ -25,13 +25,12 @@ const names = (list) => list.map((r) => r.name);
 const lastModal = () => globalThis.__lastModal;
 
 const day = 86400000;
-const iso = (d) => new Date(d).toISOString().slice(0, 10);
-const ago = (n) => iso(Date.now() - n * day);
-/** Today by the local clock, as the plugin's todayISO has it. */
+/** Today by the local clock, as the plugin's todayISO has it: just after midnight, UTC is a day behind. */
 const todayLocal = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+const ago = (n) => new Date(Date.parse(todayLocal()) - n * day).toISOString().slice(0, 10);
 
 async function boot(build, settings = {}, options = {}) {
   delete global.window.__pluginStartupQueue;
@@ -198,7 +197,7 @@ function seen(v, name, n) {
     const before = rows().map((r) => r.dataset.prmPath);
 
     // Logged somewhere else — the dashboard, a note — is news, not something done here.
-    await plugin.logContact(app.vault.getAbstractFileByPath("People/Bea.md"), iso(Date.now()));
+    await plugin.logContact(app.vault.getAbstractFileByPath("People/Bea.md"), todayLocal());
     plugin.engine.rebuild();
     check("a change made elsewhere doesn't mark the row done", () => assert.deepStrictEqual(done(), []));
 
@@ -233,7 +232,7 @@ function seen(v, name, n) {
     // Seen on the Sunday of a week note, k days ago, with a k-day cadence: due today.
     // Dated by the week's Monday instead, they'd be six days overdue.
     let k = 7;
-    while (new Date(Date.now() - k * day).getUTCDay() !== 0) k++;
+    while (new Date(ago(k)).getUTCDay() !== 0) k++;
     const sunday = ago(k);
     // The ISO week is the one its Thursday falls in.
     const thursday = new Date(Date.parse(sunday) - 3 * day);
@@ -341,7 +340,7 @@ function seen(v, name, n) {
     button("Snooze").onclick();
     lastModal().close();
     // Logged elsewhere afterwards: the due date moves, but nothing was done here.
-    await plugin.logContact(app.vault.getAbstractFileByPath("People/Akos.md"), iso(Date.now()));
+    await plugin.logContact(app.vault.getAbstractFileByPath("People/Akos.md"), todayLocal());
     plugin.engine.rebuild();
     check("Snooze opened and cancelled doesn't mark the row done", () =>
       assert.strictEqual(row().classes.has("prm-row-done"), false));

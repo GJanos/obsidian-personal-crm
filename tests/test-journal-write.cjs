@@ -93,6 +93,36 @@ const SAM = { "People/Sam.md": "---\ntags:\n  - people\nprm-tier: close\n---\n",
       assert.match(plugin.app.vault.getAbstractFileByPath("People/Ana.md").path, /Ana/));
   }
 
+  console.log("\nOnly a line that says you met counts as naming them");
+  {
+    const planned = WEEK.replace("quiet", "- [ ] call [[Sam]]\n> [[Sam]] on patience\n![[Sam]]");
+    const { plugin } = await boot({ ...SAM, "Weeks/2026-W44.md": planned });
+    const file = plugin.app.vault.getAbstractFileByPath("People/Sam.md");
+    await plugin.logContact(file, "2026-10-26", "coffee");
+    check("a plan, a quote or an embed doesn't: the day gets its line", () =>
+      assert.deepStrictEqual(writes.map((w) => [w.name, w.note]), [["Sam", "coffee"]]));
+  }
+  {
+    const done = WEEK.replace("quiet", "- [x] called [[Sam]]");
+    const { plugin } = await boot({ ...SAM, "Weeks/2026-W44.md": done });
+    const file = plugin.app.vault.getAbstractFileByPath("People/Sam.md");
+    await plugin.logContact(file, "2026-10-26", "coffee");
+    check("a ticked task does", () => assert.deepStrictEqual(writes, []));
+  }
+
+  console.log("\nA contact's date opens its day");
+  {
+    const ana = "---\ntags:\n  - people\nprm-tier: close\nprm-last-contacted: 2026-09-01\n---\n";
+    const { plugin } = await boot({ ...SAM, "People/Ana.md": ana });
+    const opened = [];
+    plugin.app.workspace.getLeaf = () => ({ openFile: async (file, state) => opened.push([file.path, state?.eState?.subpath]) });
+    const record = plugin.engine.get("People/Ana.md");
+    await plugin.openInteraction(record, "2026-10-28");
+    await plugin.openInteraction(record, "2026-09-01");
+    check("a week note at the day's line, any other note as it is", () =>
+      assert.deepStrictEqual(opened, [["Weeks/2026-W44.md", "#^d1028"], ["People/Ana.md", undefined]]));
+  }
+
   console.log("\nThe journal's own Day entry never writes back");
   {
     const { plugin } = await boot(SAM);

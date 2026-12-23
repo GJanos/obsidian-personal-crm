@@ -761,7 +761,7 @@ export default class PrmPlugin extends Plugin {
 		await leaf.openFile(file);
 	}
 
-	/** Open the dated note an interaction came from. */
+	/** Open the dated note an interaction came from: a week note at that day's line. */
 	async openInteraction(record: PersonRecord, date: string): Promise<void> {
 		const path = record.sources.get(date);
 		const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
@@ -769,7 +769,9 @@ export default class PrmPlugin extends Plugin {
 			new Notice(`No note found for ${date}.`);
 			return;
 		}
-		await this.app.workspace.getLeaf("tab").openFile(file);
+		const day = this.engine.dayTarget(date);
+		const anchor = day?.file.path === file.path ? day.anchor : null;
+		await this.app.workspace.getLeaf("tab").openFile(file, anchor ? { eState: { subpath: `#^${anchor}` } } : undefined);
 	}
 
 	// ----------------------------------------------------------------- undo/redo

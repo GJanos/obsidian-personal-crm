@@ -3,7 +3,18 @@
 All notable changes to Personal CRM. Versions follow
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.12.1 — 2026-12-23
+
+### Fixed
+
+- **A contact's date opens its day.** Clicking the last contact opened the week note at its
+  top; it now opens at that day's line.
+- **A plan is not a meeting.** An open task, a quote or an embed naming someone made the day
+  count as naming them already, so logging the contact left the day's journal without its line.
+- **The `[[` box ignores accents.** Typing `Zoe` now finds Zoë, and `Zoë` finds a note spelled
+  without the dots.
+
+## 1.12.0 — 2026-12-22
 
 ### Added
 

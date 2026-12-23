@@ -21,11 +21,12 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 
 /**
  * Is `name` linked in `text` — as `[[Name]]`, `[[Name|alias]]` or `[[folder/Name|alias]]`?
- * The vault's own link form, not a substring match, so "Sam" isn't credited for "Samara".
+ * The vault's own link form, not a substring match, so "Sam" isn't credited for "Samara". An
+ * embed (`![[Name]]`) isn't a mention, as in the index (no lookbehind: iOS before 16.4 has none).
  */
 export function linksName(text: string, name: string): boolean {
 	const re = new RegExp(
-		`\\[\\[\\s*(?:[^\\]|]*/)?${escapeRegExp(name)}\\s*(?:\\|[^\\]]*)?\\]\\]`,
+		`(?:^|[^!])\\[\\[\\s*(?:[^\\]|]*/)?${escapeRegExp(name)}\\s*(?:\\|[^\\]]*)?\\]\\]`,
 	);
 	return re.test(text);
 }
@@ -33,10 +34,14 @@ export function linksName(text: string, name: string): boolean {
 /** A line as written, without the `\r` a CRLF file keeps after the split. */
 const bare = (line: string): string => (line.endsWith("\r") ? line.slice(0, -1) : line);
 
+/** A line about someone that doesn't say you met: an open task (a plan), a quote. */
+const NOT_CONTACT = /^\s*(?:(?:[-*+]|\d+[.)])\s+\[ \]\s|>)/;
+
 /**
  * Does the day `monthDay` ("MM-DD") of a week note already name `name` anywhere — the With line,
  * a highlight, the private log? A day says you saw someone once, however many times the reminder
- * was clicked, so that day is left alone.
+ * was clicked, so that day is left alone. What the index doesn't count as contact (an open
+ * "call [[Sam]]", a quote) doesn't name them here either.
  */
 export function dayMentions(content: string, pattern: RegExp, monthDay: string, name: string): boolean {
 	const lines = content.split("\n");
@@ -44,6 +49,9 @@ export function dayMentions(content: string, pattern: RegExp, monthDay: string, 
 	if (start === -1) return false;
 	const next = lines.findIndex((line, i) => i > start && pattern.test(line.trim()));
 	const end = next === -1 ? lines.length : next;
-	for (let i = start; i < end; i++) if (linksName(bare(lines[i]), name)) return true;
+	for (let i = start; i < end; i++) {
+		const line = bare(lines[i]);
+		if (!NOT_CONTACT.test(line) && linksName(line, name)) return true;
+	}
 	return false;
 }

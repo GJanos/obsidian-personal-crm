@@ -15,7 +15,9 @@ let passed = 0, failed = 0;
 const check = (n, f) => { try { f(); console.log(`  ✓ ${n}`); passed++; }
   catch (e) { console.error(`  ✗ ${n}\n     ${e.message}`); failed++; } };
 
-const TODAY = new Date().toISOString().slice(0, 10);
+// Today by the local clock, as the plugin has it: just after midnight, UTC is a day behind.
+const now = new Date();
+const TODAY = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 const LONG_AGO = "2020-01-01";
 
 async function boot(build, settings = {}) {
